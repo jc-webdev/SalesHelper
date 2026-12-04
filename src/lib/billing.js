@@ -24,9 +24,26 @@ export function normalizeBillingClient(record) {
         contractFilePath: String(record?.contractFilePath || ''),
         acceptanceProtocolFilePath: String(record?.acceptanceProtocolFilePath || ''),
         camerasInstalled: Number(record?.camerasInstalled) || 0,
+        cameraPrice: Number(record?.cameraPrice) || 0,
         courtsTotal: Number(record?.courtsTotal) || 0,
         invoiceMonths,
     };
+}
+
+export function getClientMonthlyRevenue(client) {
+    return (Number(client?.camerasInstalled) || 0) * (Number(client?.cameraPrice) || 0);
+}
+
+export function summarizeBillingClients(clients) {
+    const cameras = clients.reduce((sum, client) => sum + (Number(client.camerasInstalled) || 0), 0);
+    const revenue = clients.reduce((sum, client) => sum + getClientMonthlyRevenue(client), 0);
+    // Average weighted by cameras, counting only cameras that have a price set (unpriced ones would drag it to 0).
+    const pricedCameras = clients.reduce((sum, client) => sum + (client.cameraPrice > 0 ? Number(client.camerasInstalled) || 0 : 0), 0);
+    return { cameras, revenue, averagePrice: pricedCameras ? revenue / pricedCameras : 0 };
+}
+
+export function formatPln(value) {
+    return `${Number(value || 0).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} zł`;
 }
 
 export function mapBillingClientToRow(client) {

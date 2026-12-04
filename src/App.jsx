@@ -39,7 +39,7 @@ import { parseCsv, buildExportCsv } from './lib/csv';
 import { normalizeText, getContactFirstName, slugify } from './lib/format';
 import { createNoteId } from './lib/notes';
 import { createMeetingId, localDateTimeToIso, isoToLocalDateTimeParts } from './lib/meetings';
-import { createBillingClientId, normalizeBillingClient, mapBillingClientToRow, mapRowToBillingClient, buildInvoiceMonths, getContractMonthProgress } from './lib/billing';
+import { createBillingClientId, normalizeBillingClient, mapBillingClientToRow, mapRowToBillingClient, buildInvoiceMonths, getContractMonthProgress, getClientMonthlyRevenue, summarizeBillingClients, formatPln } from './lib/billing';
 import { createBoardColumnId, mapBoardColumnToRow, mapRowToBoardColumn, computeInsertPosition, buildMergedColumnDefinitions } from './lib/boardColumns';
 
 // pdf-lib + pdfjs-dist are large (over 1MB combined) and only needed on the
@@ -2004,6 +2004,8 @@ export default function App() {
             );
         }
 
+        const billingSummary = summarizeBillingClients(billingClients);
+
         return (
             <section className="clients-layout">
                 <div className="card">
@@ -2017,6 +2019,23 @@ export default function App() {
                             Dodaj klienta
                         </button>
                     </div>
+
+                    {billingClients.length ? (
+                        <div className="summary-grid clients-summary">
+                            <div className="summary-card">
+                                <div className="summary-value">{billingSummary.cameras}</div>
+                                <div className="summary-label">kamer łącznie</div>
+                            </div>
+                            <div className="summary-card">
+                                <div className="summary-value">{formatPln(billingSummary.averagePrice)}</div>
+                                <div className="summary-label">średnia cena za kamerę / mies.</div>
+                            </div>
+                            <div className="summary-card">
+                                <div className="summary-value">{formatPln(billingSummary.revenue)}</div>
+                                <div className="summary-label">przychód miesięcznie</div>
+                            </div>
+                        </div>
+                    ) : null}
 
                     {billingClients.length ? (
                         <div className="clients-grid">
@@ -2046,6 +2065,7 @@ export default function App() {
                                         </div>
                                         <p className="client-tile-invoice-day">Faktura: {client.invoiceDayOfMonth}. dnia miesiąca</p>
                                         <p className="client-tile-invoice-day">Kamery: {client.camerasInstalled} · Korty: {client.courtsTotal}</p>
+                                        <p className="client-tile-invoice-day">Przychód: {formatPln(getClientMonthlyRevenue(client))} / mies.</p>
                                         {isOverdue ? <span className="status-pill red">Zaległa faktura</span> : null}
                                     </button>
                                 );
@@ -2282,6 +2302,10 @@ export default function App() {
                                 <input type="number" min="0" value={billingClientDraft.camerasInstalled} onChange={(event) => updateBillingClientDraftField('camerasInstalled', Number(event.target.value) || 0)} />
                             </label>
                             <label className="editor-field">
+                                <span>Cena za sztukę (zł / mies.)</span>
+                                <input type="number" min="0" step="0.01" value={billingClientDraft.cameraPrice} onChange={(event) => updateBillingClientDraftField('cameraPrice', Number(event.target.value) || 0)} />
+                            </label>
+                            <label className="editor-field">
                                 <span>Liczba kortów łącznie</span>
                                 <input type="number" min="0" value={billingClientDraft.courtsTotal} onChange={(event) => updateBillingClientDraftField('courtsTotal', Number(event.target.value) || 0)} />
                             </label>
@@ -2304,6 +2328,8 @@ export default function App() {
                             <div className="detail-box"><h3>Data rozpoczęcia współpracy</h3><p>{client.cooperationStartedAt || 'Brak'}</p></div>
                             <div className="detail-box"><h3>Dzień faktury</h3><p>{client.invoiceDayOfMonth}. dnia miesiąca</p></div>
                             <div className="detail-box"><h3>Kamery w klubie</h3><p>{client.camerasInstalled}</p></div>
+                            <div className="detail-box"><h3>Cena za sztukę</h3><p>{client.cameraPrice ? `${formatPln(client.cameraPrice)} / mies.` : 'Brak'}</p></div>
+                            <div className="detail-box"><h3>Przychód z klubu</h3><p>{formatPln(getClientMonthlyRevenue(client))} / mies.</p></div>
                             <div className="detail-box"><h3>Korty łącznie</h3><p>{client.courtsTotal}</p></div>
                             <div className="detail-box"><h3>Dane do rozliczeń</h3><p>{client.billingDetails || 'Brak'}</p></div>
                         </div>
@@ -2538,6 +2564,7 @@ export default function App() {
             cooperationStartedAt: client.cooperationStartedAt,
             invoiceDayOfMonth: client.invoiceDayOfMonth,
             camerasInstalled: client.camerasInstalled,
+            cameraPrice: client.cameraPrice,
             courtsTotal: client.courtsTotal,
         });
         setIsBillingClientEditing(true);
@@ -2568,6 +2595,7 @@ export default function App() {
             cooperationStartedAt: billingClientDraft.cooperationStartedAt,
             invoiceDayOfMonth: billingClientDraft.invoiceDayOfMonth,
             camerasInstalled: billingClientDraft.camerasInstalled,
+            cameraPrice: billingClientDraft.cameraPrice,
             courtsTotal: billingClientDraft.courtsTotal,
         });
         setIsBillingClientEditing(false);
